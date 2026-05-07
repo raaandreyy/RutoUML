@@ -22,20 +22,28 @@ class Extractor:
                 # ПРАВИЛО 3 (из ТЗ): Методы идентифицируются через глаголы-родители
                 head = token.head
                 if head.pos_ == "VERB":
-                    method_name = head.lemma_
+                    # Собираем главный глагол и ВСЕ его однородные сказуемые (conjuncts)
+                    action_verbs = [head]
+                    for conj in head.conjuncts:
+                        if conj.pos_ == "VERB":
+                            action_verbs.append(conj)
                     
-                    # Ищем аргументы для метода (прямые дополнения глагола - obj)
-                    args = []
-                    for child in head.children:
-                        if child.dep_ in ("obj", "dobj"):
-                            args.append(child.lemma_)
-                    
-                    # Склеиваем метод и аргументы в строку: "генерировать(отчет)"
-                    args_str = ", ".join(args)
-                    full_method_name = f"{method_name}({args_str})" if args else f"{method_name}()"
-                    
-                    # Добавляем метод в наш класс
-                    uml_class.add_method(UMLMethod(name=full_method_name))
+                    # Теперь для каждого найденного действия создаем свой метод
+                    for verb in action_verbs:
+                        method_name = verb.lemma_
+                        
+                        # Ищем аргументы (дополнения) ИМЕННО для этого конкретного глагола
+                        args = []
+                        for child in verb.children:
+                            if child.dep_ in ("obj", "dobj"):
+                                args.append(child.lemma_)
+                        
+                        # Склеиваем метод и аргументы
+                        args_str = ", ".join(args)
+                        full_method_name = f"{method_name}({args_str})" if args else f"{method_name}()"
+                        
+                        # Добавляем метод в наш класс
+                        uml_class.add_method(UMLMethod(name=full_method_name))
 
         # --- ПРОХОД 2: Извлечение Атрибутов ---
         # Делаем вторым проходом, чтобы все классы уже были созданы
