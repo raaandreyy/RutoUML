@@ -1,13 +1,14 @@
 from core.models import UMLModel
+from lxml import etree
 
 class PlantUMLExporter:
     """
-    Модуль 5: Визуализация и экспорт.
-    Отвечает за генерацию синтаксиса PlantUML на основе IR-модели.
+    Модуль 5: Визуализация и экспорт
+    Отвечает за генерацию синтаксиса PlantUML на основе IR-модели
     """
     def generate_puml(self, model: UMLModel) -> str:
         """
-        Генерирует строку в формате PlantUML из нашей UML-модели.
+        Генерирует строку в формате PlantUML из UML-модели
         """
         lines = []
         
@@ -58,6 +59,45 @@ class PlantUMLExporter:
         # Склеиваем все строки с переносом строки
         return "\n".join(lines)
 
+
+class XMIExporter:
+    """
+    Генератор формата XMI (XML Metadata Interchange) на основе IR-модели.
+    Совместим со стандартом UML 2.x.
+    """
+    def generate_xmi(self, model) -> str:
+        # Пространства имен для стандарта XMI и UML
+        xmi_ns = "http://schema.omg.org/spec/XMI/2.1"
+        uml_ns = "http://schema.omg.org/spec/UML/2.1"
+        nsmap = {'xmi': xmi_ns, 'uml': uml_ns}
+        
+        # Корневой элемент <xmi:XMI>
+        root = etree.Element(f"{{{xmi_ns}}}XMI", nsmap=nsmap)
+        root.set(f"{{{xmi_ns}}}version", "2.1")
+
+        # Основная модель <uml:Model>
+        model_node = etree.SubElement(root, f"{{{uml_ns}}}Model", name=model.name)
+
+        # Генерация классов, атрибутов и методов
+        for cls_name, cls_obj in model.classes.items():
+            class_node = etree.SubElement(model_node, "packagedElement")
+            class_node.set(f"{{{xmi_ns}}}type", "uml:Class")
+            # Используем сгенерированный UUID для связности графа
+            class_node.set(f"{{{xmi_ns}}}id", cls_obj.uuid)
+            class_node.set("name", cls_name)
+
+            for attr in cls_obj.attributes:
+                attr_node = etree.SubElement(class_node, "ownedAttribute")
+                attr_node.set(f"{{{xmi_ns}}}id", attr.uuid)
+                attr_node.set("name", attr.name)
+
+            for method in cls_obj.methods:
+                op_node = etree.SubElement(class_node, "ownedOperation")
+                op_node.set(f"{{{xmi_ns}}}id", method.uuid)
+                op_node.set("name", method.name)
+                
+        # Сериализация XML-дерева в строку
+        return etree.tostring(root, pretty_print=True, xml_declaration=True, encoding="UTF-8").decode("utf-8")
 
 # --- Блок для ручного тестирования конвейера (От текста до кода диаграммы) ---
 if __name__ == "__main__":
