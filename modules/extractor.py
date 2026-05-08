@@ -1,6 +1,6 @@
 from spacy.tokens import Doc
-# Импортируем нашу структуру данных из первого файла
-from core.models import UMLModel, UMLClass, UMLAttribute, UMLMethod
+from spacy.matcher import Matcher
+from core.models import UMLModel, UMLClass, UMLAttribute, UMLMethod, UMLRelationship, RelationType
 
 class Extractor:
     """
@@ -13,6 +13,10 @@ class Extractor:
 
         # --- ПРОХОД 1: Извлечение Классов и Методов ---
         for token in doc:
+
+            # Стоп-лист глаголов связей, а не методов классов
+            RELATION_VERBS = {"являться", "состоять", "использовать", "включать", "иметь"}
+
             # ПРАВИЛО 1 (из ТЗ): Классы - это существительные (NOUN) в роли подлежащего (nsubj) или корня (ROOT)
             if token.pos_ == "NOUN" and token.dep_ in ("nsubj", "nsubj:pass", "ROOT"):
                 # Лемму пишем с большой буквы (Система, Пользователь)
@@ -31,6 +35,10 @@ class Extractor:
                     # Теперь для каждого найденного действия создаем свой метод
                     for verb in action_verbs:
                         method_name = verb.lemma_
+                        
+                        # Если глагол означает связь, пропускаем его
+                        if method_name in RELATION_VERBS:
+                            continue
                         
                         # Ищем аргументы (дополнения) ИМЕННО для этого конкретного глагола
                         args = []
@@ -63,6 +71,38 @@ class Extractor:
                         # ПРАВИЛО 2.2: Существительные в родительном падеже (Case=Gen)
                         elif child.dep_ == "nmod" and child.morph.get("Case") == ["Gen"]:
                             uml_class.add_attribute(UMLAttribute(name=child.lemma_))
+
+        # --- ПРОХОД 3: Распознавание отношений (Matcher) ---
+        # Инициализируем Matcher словарем текущего документа
+        matcher = Matcher(doc.vocab)
+        
+        # Паттерн 1: Наследование (Кто-то ЯВЛЯЕТСЯ кем-то)
+        matcher.add("INHERITANCE", [[{"POS": "NOUN"}, {"LEMMA": "являться"}, {"POS": "NOUN"}]])
+        
+        # Паттерн 2: Агрегация (Что-то СОСТОИТ ИЗ чего-то)
+        # Добавили опциональный предлог "из" {"OP": "?"}, чтобы ловить фразу "состоит из"
+        matcher.add("AGGREGATION", [[{"POS": "NOUN"}, {"LEMMA": "состоять"}, {"LEMMA": "из", "OP": "?"}, {"POS": "NOUN"}]])
+        
+        # Паттерн 3: Ассоциация (Кто-то ИСПОЛЬЗУЕТ что-то)
+        matcher.add("ASSOCIATION", [[{"POS": "NOUN"}, {"LEMMA": "использовать"}, {"POS": "NOUN"}]])
+
+        # Применяем паттерны к тексту
+        matches = matcher(doc)
+        for match_id, start, end in matches:
+            rule_name = doc.vocab.strings[match_id] # Получаем имя правила (например, "INHERITANCE")
+            span = doc[start:end] # Получаем совпавший кусок текста
+            
+            # Первый токен - это источник (Source), последний - цель (Target)
+            source_lemma = span[0].lemma_.capitalize()
+            target_lemma = span[-1].lemma_.capitalize()
+
+            source_class = model.get_or_create_class(source_lemma)
+            target_class = model.get_or_create_class(target_lemma)
+                
+            # Создаем связь и добавляем в модель
+            rel_type = RelationType[rule_name]
+            rel = UMLRelationship(source_class, target_class, rel_type)
+            model.relationships.append(rel)
 
         return model
 
