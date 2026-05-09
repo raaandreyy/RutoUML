@@ -43,19 +43,21 @@ class PlantUMLExporter:
             lines.append("")
 
         # 2. Генерация связей (отношений)
-        # Пока мы извлекали только классы и методы, но закладываем логику на будущее
         for rel in model.relationships:
             source = rel.source.name
             target = rel.target.name
+            sm = rel.source_multiplicity
+            tm = rel.target_multiplicity
             
             if rel.rel_type.name == "INHERITANCE":
+                # В наследовании кардинальность по стандарту UML не указывается
                 lines.append(f"{target} <|-- {source}")
             elif rel.rel_type.name == "AGGREGATION":
-                lines.append(f"{source} o-- {target}")
+                lines.append(f'{source} "{sm}" o-- "{tm}" {target}')
             elif rel.rel_type.name == "COMPOSITION":
-                lines.append(f"{source} *-- {target}")
+                lines.append(f'{source} "{sm}" *-- "{tm}" {target}')
             else:
-                lines.append(f"{source} --> {target}")
+                lines.append(f'{source} "{sm}" --> "{tm}" {target}')
 
         # Подвал PlantUML
         lines.append("@enduml")

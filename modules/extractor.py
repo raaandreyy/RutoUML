@@ -88,13 +88,16 @@ class Extractor:
         matcher.add("AGGREGATION", [[{"POS": "NOUN"}, {"LEMMA": "состоять"}, {"LEMMA": "из", "OP": "?"}, {"POS": "NOUN"}]])
         
         # Паттерн 3: Ассоциация (Кто-то ИСПОЛЬЗУЕТ что-то)
-        matcher.add("ASSOCIATION", [[{"POS": "NOUN"}, {"LEMMA": "использовать"}, {"POS": "NOUN"}]])
+        matcher.add("ASSOCIATION", [[{"POS": "NOUN"}, {"LEMMA": {"IN": ["использовать", "иметь"]}}, {"POS": "NOUN"}]])
 
         # Применяем паттерны к тексту
         matches = matcher(doc)
         for match_id, start, end in matches:
             rule_name = doc.vocab.strings[match_id] # Получаем имя правила (например, "INHERITANCE")
             span = doc[start:end] # Получаем совпавший кусок текста
+
+            source_token = span[0]
+            target_token = span[-1]
             
             # Первый токен - это источник (Source), последний - цель (Target)
             source_lemma = span[0].lemma_.capitalize()
@@ -106,6 +109,16 @@ class Extractor:
             # Создаем связь и добавляем в модель
             rel_type = RelationType[rule_name]
             rel = UMLRelationship(source_class, target_class, rel_type)
+            
+            # Морфологический анализ кардинальности
+            rel.source_multiplicity = "1"
+            
+            # Проверяем морфологический признак числа (Number) у целевого слова
+            if target_token.morph.get("Number") == ["Plur"]:
+                rel.target_multiplicity = "*"  # Множественное число -> многие
+            else:
+                rel.target_multiplicity = "1"  # Единственное число -> один
+            
             model.relationships.append(rel)
 
         return model
