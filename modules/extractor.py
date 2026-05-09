@@ -64,9 +64,13 @@ class Extractor:
                     uml_class = model.classes[class_name]
                     
                     for child in token.children:
-                        # ПРАВИЛО 2.1: Согласованные прилагательные (amod)
                         if child.dep_ == "amod":
-                            uml_class.add_attribute(UMLAttribute(name=child.lemma_))
+                            # Проверяем маркеры абстракции
+                            if child.lemma_.lower() in ("абстрактный", "базовый"):
+                                uml_class.is_abstract = True
+                            else:
+                                # Если это обычное прилагательное, делаем его атрибутом
+                                uml_class.add_attribute(UMLAttribute(name=child.lemma_))
                         
                         # ПРАВИЛО 2.2: Существительные в родительном падеже (Case=Gen)
                         elif child.dep_ == "nmod" and child.morph.get("Case") == ["Gen"]:

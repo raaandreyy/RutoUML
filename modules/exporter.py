@@ -20,7 +20,11 @@ class PlantUMLExporter:
 
         # 1. Генерация классов, их атрибутов и методов
         for class_name, cls_obj in model.classes.items():
-            lines.append(f"class {class_name} {{")
+            # Проверяем флаг абстрактности и меняем сигнатуру
+            if cls_obj.is_abstract:
+                lines.append(f"abstract class {class_name} {{")
+            else:
+                lines.append(f"class {class_name} {{")
             
             # Добавляем атрибуты
             for attr in cls_obj.attributes:
@@ -85,6 +89,9 @@ class XMIExporter:
             # Используем сгенерированный UUID для связности графа
             class_node.set(f"{{{xmi_ns}}}id", cls_obj.uuid)
             class_node.set("name", cls_name)
+
+            if cls_obj.is_abstract:
+                class_node.set("isAbstract", "true")
 
             for attr in cls_obj.attributes:
                 attr_node = etree.SubElement(class_node, "ownedAttribute")
