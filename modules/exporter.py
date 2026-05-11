@@ -64,6 +64,45 @@ class PlantUMLExporter:
         
         # Склеиваем все строки с переносом строки
         return "\n".join(lines)
+    
+
+    def generate_usecase_puml(self, model: UMLModel) -> str:
+        """
+        Генерирует Диаграмму Прецедентов (Use Case) на основе той же IR-модели.
+        Классы становятся Акторами, а Методы - Прецедентами.
+        """
+        lines = []
+        lines.append("@startuml")
+        lines.append("left to right direction") # Стандартное направление слева направо для Use Case
+        lines.append(f"title {model.name} - Use Case Diagram")
+        lines.append('skinparam actorStyle awesome') # Делает человечков более современными
+        lines.append("")
+
+        # 1. Генерируем Акторов (Извлекаем из классов)
+        for class_name, cls_obj in model.classes.items():
+            # Делаем уникальный ID из UUID, убирая дефисы
+            actor_id = f"actor_{cls_obj.uuid.replace('-', '')}"
+            lines.append(f'actor "{class_name}" as {actor_id}')
+            
+        lines.append("")
+
+        # 2. Генерируем Прецеденты и связи
+        uc_counter = 1
+        for class_name, cls_obj in model.classes.items():
+            actor_id = f"actor_{cls_obj.uuid.replace('-', '')}"
+            
+            for method in cls_obj.methods:
+                uc_id = f"UC_{uc_counter}"
+                # Превращаем "нажимать(кнопка)" обратно в читаемую фразу "нажимать кнопка"
+                uc_name = method.name.replace('(', ' ').replace(')', '').strip()
+                
+                lines.append(f'usecase "{uc_name}" as {uc_id}')
+                # Связываем актора с прецедентом
+                lines.append(f"{actor_id} --> {uc_id}")
+                uc_counter += 1
+
+        lines.append("@enduml")
+        return "\n".join(lines)
 
 
 class XMIExporter:

@@ -2,10 +2,12 @@ import os
 import shutil
 import tempfile
 import subprocess
+import tkinter as tk
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
-from PIL import Image
+from PIL import Image, ImageTk
 
+# Импортируем наши готовые модули
 from modules.preprocessor import Preprocessor
 from modules.nlp_parser import NLPParser
 from modules.extractor import Extractor
@@ -25,10 +27,10 @@ class App(ctk.CTk):
         self.puml_exporter = PlantUMLExporter()
         self.xmi_exporter = XMIExporter()
 
-        # Переменные состояния для хранения результатов текущего анализа
         self.current_model = None
         self.current_puml = None
         self.current_png_path = None
+        self.tk_img = None  # Ссылка на картинку для Canvas
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=1)
@@ -38,9 +40,20 @@ class App(ctk.CTk):
         self.label_input = ctk.CTkLabel(self, text="Техническое задание (ТЗ):", font=("Arial", 16, "bold"))
         self.label_input.grid(row=0, column=0, padx=20, pady=(20, 5), sticky="w")
 
+        self.combo_type = ctk.CTkComboBox(self, values=["Диаграмма классов", "Диаграмма прецедентов"], width=200)
+        self.combo_type.grid(row=0, column=0, padx=20, pady=(20, 5), sticky="e")
+
         self.textbox = ctk.CTkTextbox(self, wrap="word", font=("Arial", 14))
         self.textbox.grid(row=1, column=0, padx=20, pady=(0, 20), sticky="nsew")
-        self.textbox.insert("0.0", "Система генерирует отчет. Зарегистрированный пользователь нажимает кнопку. Администратор является пользователем. База состоит из таблиц. Система использует базу.")
+        
+        # ФИКС CTRL+V (безопасный перехват)
+        self.textbox.bind("<Control-v>", self.paste_text)
+        self.textbox.bind("<Control-V>", self.paste_text)
+        try:
+            self.textbox.bind("<Control-KeyPress-Cyrillic_em>", self.paste_text)
+            self.textbox.bind("<Control-KeyPress-Cyrillic_EM>", self.paste_text)
+        except Exception:
+            pass
 
         self.btn_analyze = ctk.CTkButton(self, text="Анализировать текст", command=self.run_pipeline, height=40)
         self.btn_analyze.grid(row=2, column=0, padx=20, pady=(0, 20), sticky="ew")
@@ -49,13 +62,30 @@ class App(ctk.CTk):
         self.label_output = ctk.CTkLabel(self, text="Результат (UML):", font=("Arial", 16, "bold"))
         self.label_output.grid(row=0, column=1, padx=20, pady=(20, 5), sticky="w")
 
-        self.image_label = ctk.CTkLabel(self, text="Здесь появится диаграмма", fg_color=("gray85", "gray20"), corner_radius=10)
-        self.image_label.grid(row=1, column=1, padx=20, pady=(0, 20), sticky="nsew")
+        # ФИКС КАРТИНКИ: Полноценный 2D-Canvas с двумя скроллбарами
+        self.image_frame = ctk.CTkFrame(self, fg_color=("gray85", "gray20"), corner_radius=10)
+        self.image_frame.grid(row=1, column=1, padx=20, pady=(0, 20), sticky="nsew")
+        self.image_frame.grid_rowconfigure(0, weight=1)
+        self.image_frame.grid_columnconfigure(0, weight=1)
 
-        # --- ПАНЕЛЬ ЭКСПОРТА (Под диаграммой) ---
+        # Создаем холст
+        self.canvas = tk.Canvas(self.image_frame, bg="#EBEBEB", highlightthickness=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew", padx=(10, 0), pady=(10, 0))
+
+        # Вертикальный ползунок
+        self.v_scroll = ctk.CTkScrollbar(self.image_frame, orientation="vertical", command=self.canvas.yview)
+        self.v_scroll.grid(row=0, column=1, sticky="ns", padx=5, pady=(10, 0))
+
+        # Горизонтальный ползунок
+        self.h_scroll = ctk.CTkScrollbar(self.image_frame, orientation="horizontal", command=self.canvas.xview)
+        self.h_scroll.grid(row=1, column=0, sticky="ew", padx=(10, 0), pady=5)
+
+        # Привязываем ползунки к холсту
+        self.canvas.configure(yscrollcommand=self.v_scroll.set, xscrollcommand=self.h_scroll.set)
+
+        # --- ПАНЕЛЬ ЭКСПОРТА ---
         self.export_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.export_frame.grid(row=2, column=1, padx=20, pady=(0, 20), sticky="ew")
-        
         self.export_frame.grid_columnconfigure((0, 1, 2), weight=1)
 
         self.btn_png = ctk.CTkButton(self.export_frame, text="💾 Сохранить PNG", command=self.export_png, state="disabled", fg_color="seagreen")
@@ -67,8 +97,19 @@ class App(ctk.CTk):
         self.btn_xmi = ctk.CTkButton(self.export_frame, text="📄 Экспорт XMI", command=self.export_xmi, state="disabled", fg_color="chocolate")
         self.btn_xmi.grid(row=0, column=2, padx=(5, 0), sticky="ew")
 
+    # Функция вставки текста
+    def paste_text(self, event):
+        try:
+            text = self.clipboard_get()
+            self.textbox.insert("insert", text)
+            return "break"
+        except:
+            pass
+
     def run_pipeline(self):
-        self.image_label.configure(text="Идет анализ и генерация...", image="")
+        # Очищаем холст и выводим текст загрузки
+        self.canvas.delete("all")
+        self.canvas.create_text(200, 100, text="Идет анализ и генерация...", font=("Arial", 14), fill="gray", anchor="nw")
         self.update()
 
         try:
@@ -76,17 +117,22 @@ class App(ctk.CTk):
             clean_text = self.prep.process(raw_text)
             doc = self.parser.parse(clean_text)
             self.current_model = self.extractor.extract(doc)
-            self.current_puml = self.puml_exporter.generate_puml(self.current_model)
+            
+            diagram_type = self.combo_type.get()
+            if diagram_type == "Диаграмма классов":
+                self.current_puml = self.puml_exporter.generate_puml(self.current_model)
+            elif diagram_type == "Диаграмма прецедентов":
+                self.current_puml = self.puml_exporter.generate_usecase_puml(self.current_model)
             
             self.render_image()
 
-            # Активируем кнопки экспорта после успешного анализа
             self.btn_png.configure(state="normal")
             self.btn_svg.configure(state="normal")
             self.btn_xmi.configure(state="normal")
 
         except Exception as e:
-            self.image_label.configure(text=f"Ошибка: {str(e)}")
+            self.canvas.delete("all")
+            self.canvas.create_text(20, 20, text=f"Ошибка: {str(e)}", font=("Arial", 14), fill="red", anchor="nw")
 
     def render_image(self):
         with tempfile.NamedTemporaryFile(delete=False, suffix=".puml", mode="w", encoding="utf-8") as tmp:
@@ -98,15 +144,18 @@ class App(ctk.CTk):
             self.current_png_path = tmp_path.replace(".puml", ".png")
             
             img = Image.open(self.current_png_path)
-            # Масштабируем картинку, если она слишком большая для окна
-            ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=(img.width, img.height))
-            self.image_label.configure(image=ctk_img, text="")
+            
+            # Конвертируем картинку для холста (ImageTk)
+            self.tk_img = ImageTk.PhotoImage(img)
+            
+            # Очищаем холст, вставляем картинку и обновляем область прокрутки
+            self.canvas.delete("all")
+            self.canvas.create_image(10, 10, anchor="nw", image=self.tk_img)
+            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
-    # --- ЛОГИКА СОХРАНЕНИЯ ФАЙЛОВ ---
-    
     def export_png(self):
         if not self.current_png_path or not os.path.exists(self.current_png_path):
             return
@@ -120,7 +169,6 @@ class App(ctk.CTk):
             return
         save_path = filedialog.asksaveasfilename(defaultextension=".svg", filetypes=[("SVG Vector Image", "*.svg")], title="Сохранить векторную диаграмму")
         if save_path:
-            # Для SVG мы заново запускаем PlantUML, но уже с флагом -tsvg
             with tempfile.NamedTemporaryFile(delete=False, suffix=".puml", mode="w", encoding="utf-8") as tmp:
                 tmp.write(self.current_puml)
                 tmp_path = tmp.name
@@ -143,7 +191,6 @@ class App(ctk.CTk):
             with open(save_path, "w", encoding="utf-8") as f:
                 f.write(xmi_content)
             messagebox.showinfo("Успех", f"XML/XMI модель успешно сгенерирована и сохранена в:\n{save_path}")
-
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("System")
