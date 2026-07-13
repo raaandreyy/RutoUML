@@ -13,7 +13,7 @@ class Extractor:
         RELATION_VERBS = {"являться", "состоять", "использовать"}
         ATTRIBUTE_VERBS = {"иметь", "содержать", "включать"}
 
-        # --- ПРОХОД 1: Извлечение Классов, Методов и Атрибутов ---
+        # ПРОХОД 1: Извлечение Классов, Методов и Атрибутов
         for token in doc:
             if token.pos_ == "NOUN" and token.dep_ in ("nsubj", "nsubj:pass", "ROOT"):
                 class_name = token.lemma_.capitalize()
@@ -32,7 +32,7 @@ class Extractor:
                         if method_name in RELATION_VERBS:
                             continue
                             
-                        # ЛОГИКА АТРИБУТОВ: Исправлен поиск через союз "и"
+                        # ЛОГИКА АТРИБУТОВ
                         if method_name in ATTRIBUTE_VERBS:
                             attr_tokens = []
                             for child in verb.children:
@@ -70,7 +70,7 @@ class Extractor:
                         full_method_name = f"{method_name}({args_str})" if args else f"{method_name}()"
                         uml_class.add_method(UMLMethod(name=full_method_name))
 
-        # --- ПРОХОД 2: Извлечение свойств самого класса ---
+        # ПРОХОД 2: Извлечение свойств самого класса
         for token in doc:
             if token.pos_ == "NOUN":
                 class_name = token.lemma_.capitalize()
@@ -85,7 +85,7 @@ class Extractor:
                         elif child.dep_ == "nmod" and child.morph.get("Case") == ["Gen"]:
                             uml_class.add_attribute(UMLAttribute(name=child.lemma_, data_type="string", visibility=Visibility.PRIVATE))
 
-        # --- ПРОХОД 3: Распознавание отношений (Matcher) ---
+        # ПРОХОД 3: Распознавание отношений (Matcher)
         matcher = Matcher(doc.vocab)
         matcher.add("INHERITANCE", [[{"POS": "NOUN"}, {"LEMMA": "являться"}, {"POS": "NOUN"}]])
         # ИСПРАВЛЕНО: Теперь слово "множество" пропускается алгоритмом
@@ -115,37 +115,4 @@ class Extractor:
             model.relationships.append(rel)
 
         return model
-
-# --- Блок для ручного тестирования конвейера ---
-if __name__ == "__main__":
-    # Импортируем парсер из предыдущего шага
-    from modules.nlp_parser import NLPParser
     
-    print("Инициализация конвейера...")
-    parser = NLPParser()
-    extractor = Extractor()
-    
-    text = "Система генерирует отчет. Зарегистрированный пользователь нажимает первую кнопку."
-    print(f"\nАнализируем текст: {text}\n")
-    
-    # 1. NLP Анализ
-    doc = parser.parse(text)
-    
-    # 2. Экстракция UML
-    uml_model = extractor.extract(doc)
-    
-    # 3. Красивый вывод результата
-    print("=== РЕЗУЛЬТАТ: СГЕНЕРИРОВАННАЯ UML-МОДЕЛЬ ===")
-    for cls_name, cls_obj in uml_model.classes.items():
-        print(f"Класс: {cls_name}")
-        
-        if cls_obj.attributes:
-            print("  Атрибуты:")
-            for attr in cls_obj.attributes:
-                print(f"    - {attr.name}")
-        
-        if cls_obj.methods:
-            print("  Методы:")
-            for method in cls_obj.methods:
-                print(f"    + {method.name}")
-        print("-" * 40)

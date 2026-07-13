@@ -15,7 +15,7 @@ class PlantUMLExporter:
         # Заголовок PlantUML
         lines.append("@startuml")
         lines.append(f"title {model.name}")
-        lines.append("skinparam classAttributeIconSize 0") # Чтобы рисовались +, -, а не иконки
+        lines.append("skinparam classAttributeIconSize 0")
         lines.append("")
 
         # 1. Генерация классов, их атрибутов и методов
@@ -73,12 +73,12 @@ class PlantUMLExporter:
         """
         lines = []
         lines.append("@startuml")
-        lines.append("left to right direction") # Стандартное направление слева направо для Use Case
+        lines.append("left to right direction")
         lines.append(f"title {model.name} - Use Case Diagram")
-        lines.append('skinparam actorStyle awesome') # Делает человечков более современными
+        lines.append('skinparam actorStyle awesome')
         lines.append("")
 
-        # 1. Генерируем Акторов (Извлекаем из классов)
+        # 1. Генерируем акторов (Извлекаем из классов)
         for class_name, cls_obj in model.classes.items():
             # Делаем уникальный ID из UUID, убирая дефисы
             actor_id = f"actor_{cls_obj.uuid.replace('-', '')}"
@@ -86,14 +86,14 @@ class PlantUMLExporter:
             
         lines.append("")
 
-        # 2. Генерируем Прецеденты и связи
+        # 2. Генерируем прецеденты и связи
         uc_counter = 1
         for class_name, cls_obj in model.classes.items():
             actor_id = f"actor_{cls_obj.uuid.replace('-', '')}"
             
             for method in cls_obj.methods:
                 uc_id = f"UC_{uc_counter}"
-                # Превращаем "нажимать(кнопка)" обратно в читаемую фразу "нажимать кнопка"
+                # Превращаем "нажимать(кнопка)" обратно в "нажимать кнопка"
                 uc_name = method.name.replace('(', ' ').replace(')', '').strip()
                 
                 lines.append(f'usecase "{uc_name}" as {uc_id}')
@@ -146,23 +146,4 @@ class XMIExporter:
                 
         # Сериализация XML-дерева в строку
         return etree.tostring(root, pretty_print=True, xml_declaration=True, encoding="UTF-8").decode("utf-8")
-
-# --- Блок для ручного тестирования конвейера (От текста до кода диаграммы) ---
-if __name__ == "__main__":
-    from modules.nlp_parser import NLPParser
-    from modules.extractor import Extractor
     
-    print("Инициализация полного конвейера...\n")
-    parser = NLPParser()
-    extractor = Extractor()
-    exporter = PlantUMLExporter()
-    
-    text = "Система генерирует отчет. Зарегистрированный пользователь нажимает первую кнопку."
-    
-    # Конвейер в действии:
-    doc = parser.parse(text)                  # Текст -> NLP
-    uml_model = extractor.extract(doc)        # NLP -> IR Модель
-    puml_code = exporter.generate_puml(uml_model) # IR Модель -> PlantUML
-    
-    print("=== СГЕНЕРИРОВАННЫЙ КОД PLANTUML ===")
-    print(puml_code)

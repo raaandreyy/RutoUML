@@ -62,10 +62,3 @@ class Preprocessor:
             
         return self.normalize_text(raw_text)
 
-# Блок для ручного тестирования модуля
-if __name__ == "__main__":
-    prep = Preprocessor()
-    # Эмулируем грязный ввод с кривыми переносами и двойными пробелами
-    test_text = "Система   должна\nгенерировать отчёт.\n\nПользователь нажимает  кнопку."
-    print("Было:\n", repr(test_text))
-    print("\nСтало:\n", repr(prep.process(test_text)))

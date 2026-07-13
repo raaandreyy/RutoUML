@@ -1,5 +1,9 @@
-*.whl
+__pycache__/
+*.pyc
 venv/
 env/
-__pycache__/
-plantuml.jar
+*.jar
+*.whl
+*.png
+*.svg
+*.xmi

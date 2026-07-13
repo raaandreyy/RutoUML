@@ -4,10 +4,11 @@ import tempfile
 import subprocess
 import tkinter as tk
 import customtkinter as ctk
+from customtkinter import filedialog
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
 
-# Импортируем наши готовые модули
+# Импортируем модули
 from modules.preprocessor import Preprocessor
 from modules.nlp_parser import NLPParser
 from modules.extractor import Extractor
@@ -17,7 +18,7 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("Генератор UML-диаграмм из текста")
+        self.title("RUtoUML")
         self.geometry("1100x650")
         
         # Инициализация конвейера
@@ -36,17 +37,23 @@ class App(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        # --- ЛЕВАЯ ПАНЕЛЬ (Ввод текста) ---
-        self.label_input = ctk.CTkLabel(self, text="Техническое задание (ТЗ):", font=("Arial", 16, "bold"))
+       # ЛЕВАЯ ПАНЕЛЬ (Ввод текста)
+        self.label_input = ctk.CTkLabel(self, text="Ваш текст:", font=("Arial", 16, "bold"))
         self.label_input.grid(row=0, column=0, padx=20, pady=(20, 5), sticky="w")
 
-        self.combo_type = ctk.CTkComboBox(self, values=["Диаграмма классов", "Диаграмма прецедентов"], width=200)
-        self.combo_type.grid(row=0, column=0, padx=20, pady=(20, 5), sticky="e")
+        self.btn_load_file = ctk.CTkButton(
+            self,
+            text="Выбрать файл (.txt, .docx)", 
+            command=self.load_file_event,
+            fg_color="transparent",
+            border_width=1,
+            text_color=("gray10", "#DCE4EE")
+        )
+        self.btn_load_file.grid(row=0, column=0, padx=20, pady=(20, 5), sticky="e") 
 
         self.textbox = ctk.CTkTextbox(self, wrap="word", font=("Arial", 14))
         self.textbox.grid(row=1, column=0, padx=20, pady=(0, 20), sticky="nsew")
         
-        # ФИКС CTRL+V (безопасный перехват)
         self.textbox.bind("<Control-v>", self.paste_text)
         self.textbox.bind("<Control-V>", self.paste_text)
         try:
@@ -58,9 +65,12 @@ class App(ctk.CTk):
         self.btn_analyze = ctk.CTkButton(self, text="Анализировать текст", command=self.run_pipeline, height=40)
         self.btn_analyze.grid(row=2, column=0, padx=20, pady=(0, 20), sticky="ew")
 
-        # --- ПРАВАЯ ПАНЕЛЬ (Вывод диаграммы) ---
+        # ПРАВАЯ ПАНЕЛЬ (Вывод диаграммы)
         self.label_output = ctk.CTkLabel(self, text="Результат (UML):", font=("Arial", 16, "bold"))
         self.label_output.grid(row=0, column=1, padx=20, pady=(20, 5), sticky="w")
+
+        self.combo_type = ctk.CTkComboBox(self, values=["Диаграмма классов", "Диаграмма прецедентов"], width=200)
+        self.combo_type.grid(row=0, column=1, padx=20, pady=(20, 5), sticky="e")
 
         # ФИКС КАРТИНКИ: Полноценный 2D-Canvas с двумя скроллбарами
         self.image_frame = ctk.CTkFrame(self, fg_color=("gray85", "gray20"), corner_radius=10)
@@ -83,7 +93,7 @@ class App(ctk.CTk):
         # Привязываем ползунки к холсту
         self.canvas.configure(yscrollcommand=self.v_scroll.set, xscrollcommand=self.h_scroll.set)
 
-        # --- ПАНЕЛЬ ЭКСПОРТА ---
+        # ПАНЕЛЬ ЭКСПОРТА
         self.export_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.export_frame.grid(row=2, column=1, padx=20, pady=(0, 20), sticky="ew")
         self.export_frame.grid_columnconfigure((0, 1, 2), weight=1)
@@ -106,6 +116,31 @@ class App(ctk.CTk):
         except:
             pass
 
+    def load_file_event(self):
+        filepath = filedialog.askopenfilename(
+            title="Выберите файл спецификации",
+            filetypes=[("Text files", "*.txt"), ("Word documents", "*.docx"), ("All files", "*.*")]
+        )
+        if not filepath:
+            return
+
+        try:
+            text = ""
+            if filepath.endswith('.txt'):
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    text = f.read()
+            elif filepath.endswith('.docx'):
+                import docx
+                doc = docx.Document(filepath)
+                text = '\n'.join([para.text for para in doc.paragraphs])
+
+            # Вставляем текст в окно
+            self.textbox.delete("1.0", "end") 
+            self.textbox.insert("1.0", text)
+            
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Не удалось загрузить файл:\n{e}")
+    
     def run_pipeline(self):
         # Очищаем холст и выводим текст загрузки
         self.canvas.delete("all")
@@ -145,7 +180,7 @@ class App(ctk.CTk):
             
             img = Image.open(self.current_png_path)
             
-            # Конвертируем картинку для холста (ImageTk)
+            # Конвертируем картинку для холста
             self.tk_img = ImageTk.PhotoImage(img)
             
             # Очищаем холст, вставляем картинку и обновляем область прокрутки
